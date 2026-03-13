@@ -1,0 +1,2447 @@
+<!DOCTYPE html>
+<!--
+Copyright 2012 Mozilla Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Adobe CMap resources are covered by their own copyright but the same license:
+
+    Copyright 1990-2015 Adobe Systems Incorporated.
+
+See https://github.com/adobe-type-tools/cmap-resources
+-->
+<html dir="ltr" mozdisallowselectionprint>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="google" content="notranslate">
+  <!-- <title>PDF.js viewer</title> -->
+
+  <!-- This snippet is used in production (included from viewer.html) -->
+  <link rel="resource" type="application/l10n" href="locale/locale.properties">
+  <script src="../build/pdf.js"></script>
+
+  <link rel="stylesheet" href="viewer.css">
+
+  <!-- 直接包含 request2.js 代码 -->
+  <script>
+    const baseUrl = 'http://115.190.255.36:9090/paperless/portal';
+
+    const request2 = (url, options = {}) => {
+      let completeUrl;
+      let requestOptions = options;
+
+      // 处理两种调用方式：1. (url, options) 2. (options)
+      if (typeof url === 'object') {
+        requestOptions = url;
+        completeUrl = requestOptions.url;
+      } else {
+        completeUrl = url;
+      }
+
+      if (typeof completeUrl !== 'string') {
+        throw new Error('URL must be a string');
+      }
+
+      completeUrl = completeUrl.startsWith('http') ? completeUrl : baseUrl + completeUrl;
+      console.log('请求URL:', completeUrl);
+      console.log('请求参数:', JSON.stringify(requestOptions));
+
+      return new Promise((resolve, reject) => {
+        // 检查是否在 uni-app 环境中
+        if (typeof uni !== 'undefined' && uni.request) {
+          // uni-app 环境使用 uni.request
+          const method = requestOptions.method || 'GET';
+          console.log('发送请求 (uni-app):', {
+            url: completeUrl,
+            method: method,
+            data: requestOptions.data
+          });
+          uni.request({
+            url: completeUrl,
+            method: requestOptions.method || 'GET',
+            data: requestOptions.data || {},
+            header: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer 0f061a2d-3603-435a-9360-dce2e5a4afb7',
+              ...(requestOptions.header || {})
+            },
+            success: (res) => {
+              console.log('请求成功:', res);
+              if (res.statusCode === 200) {
+                resolve(res.data);
+              } else {
+                reject(res);
+              }
+            },
+            fail: (err) => {
+              console.log('请求失败:', err);
+              reject(err);
+            },
+            complete: (res) => {
+              console.log('请求完成:', res);
+              requestOptions.complete && requestOptions.complete(res);
+            }
+          });
+        } else {
+          // 浏览器环境使用 fetch API
+          const method = requestOptions.method || 'GET';
+          const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer 0f061a2d-3603-435a-9360-dce2e5a4afb7',
+            ...requestOptions.header
+          };
+
+          const fetchOptions = {
+            method,
+            headers,
+            credentials: 'include' // 包含 cookies
+          };
+
+          if (method !== 'GET' && requestOptions.data) {
+            fetchOptions.body = JSON.stringify(requestOptions.data);
+          }
+
+          console.log('发送请求 (browser):', {
+            url: completeUrl,
+            method: method,
+            headers: headers,
+            data: requestOptions.data
+          });
+
+          fetch(completeUrl, fetchOptions)
+            .then(response => {
+              console.log('请求响应 (browser):', {
+                status: response.status,
+                statusText: response.statusText,
+                headers: Object.fromEntries(response.headers.entries())
+              });
+              // 无论 response.ok 是什么值，都尝试解析响应
+              return response.text().then(text => {
+                try {
+                  return JSON.parse(text);
+                } catch {
+                  return text;
+                }
+              }).then(data => {
+                console.log('响应数据:', data);
+                if (response.ok) {
+                  resolve(data);
+                  requestOptions.complete && requestOptions.complete({ data, statusCode: response.status });
+                } else {
+                  console.log('请求失败，状态码:', response.status, '响应数据:', data);
+                  reject({ data, statusCode: response.status });
+                  requestOptions.complete && requestOptions.complete({ data, statusCode: response.status, err: { data, statusCode: response.status } });
+                }
+              });
+            })
+            .catch(err => {
+              console.log('请求失败 (browser):', err);
+              reject(err);
+              requestOptions.complete && requestOptions.complete({ err });
+            });
+        }
+      });
+    };
+    // 解析URL参数
+    function getURLParameter(name) {
+      console.log('获取URL参数:', name);
+      const url = new URL(window.location.href);
+      return url.searchParams.get(name);
+    }
+
+    // 获取设备ID并存储到全局变量
+    // 优先从URL参数中获取
+    const urlDeviceId = getURLParameter('deviceId');
+    if (urlDeviceId) {
+      window.deviceId = urlDeviceId;
+      console.log('从URL参数中获取设备ID:', window.deviceId);
+    } else if (typeof uni !== 'undefined' && uni.getStorageSync) {
+      window.deviceId = uni.getStorageSync('deviceId');
+      console.log('从uni-app存储中获取设备ID:', window.deviceId);
+    } else {
+      // 浏览器环境，尝试从本地存储中获取
+      window.deviceId = localStorage.getItem('deviceId') || sessionStorage.getItem('deviceId');
+      console.log('从本地存储中获取设备ID:', window.deviceId);
+    }
+    console.log('获取到的deviceId:', window.deviceId);
+    // 暴露到全局
+    window.request2 = request2;
+    window.getURLParameter = getURLParameter;
+
+    //获取文件名
+    const fileName = getURLParameter('fileName');
+    console.log('获取到的fileName:', fileName);
+    window.fileName = fileName;
+
+    // 如果URL参数中没有fileName，尝试从PDFViewerApplication中获取
+    if (!fileName) {
+      console.log('URL参数中没有fileName，尝试从PDFViewerApplication中获取');
+      if (window.PDFViewerApplication) {
+        const docFilename = window.PDFViewerApplication._docFilename || '';
+        console.log('从PDFViewerApplication获取的_docFilename:', docFilename);
+        window.fileName = docFilename;
+      } else {
+        console.log('PDFViewerApplication不可用，无法获取文件名');
+      }
+    }
+
+    // 全局存储批注数据
+    window.annotationData = null;
+
+    // 立即发送请求获取批注数据
+    if (fileName) {
+      console.log('开始发送批注数据请求');
+      // 发送GET请求到/portal/annotation/get
+      window.request2({
+        url: `/annotation/get?fileName=${fileName}`,
+        method: 'GET',
+        header: {
+          'Device-Id': window.deviceId || localStorage.getItem('deviceId') || sessionStorage.getItem('deviceId')
+        },
+        complete: function (res) {
+          console.log('获取批注数据请求响应:', JSON.stringify(res));
+        }
+      }).then(data => {
+        console.log('获取批注数据请求成功:', JSON.stringify(data, null, 2));
+        // 处理返回的批注数据
+        if (data.meta && data.meta.code == 1 && data.data) {
+          console.log('获取到批注数据:', JSON.stringify(data.data));
+
+          // 解析content数据
+          let annotations = [];
+          try {
+            // 检查data.data.content是否是字符串，如果是则解析为对象
+            const contentObj = typeof data.data.content === 'string' ? JSON.parse(data.data.content) : data.data.content;
+            console.log('解析后的content数据:', contentObj);
+
+            // 遍历contentObj，将标注数据转换为PDF.js需要的格式
+            if (Array.isArray(contentObj)) {
+              // 处理扁平数组格式，每个标注都有page属性
+              contentObj.forEach(annotation => {
+                console.log('单个标注数据:', annotation);
+                // 创建符合PDF.js要求的标注对象
+                const pdfAnnotation = {
+                  id: 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                  pageIndex: parseInt(annotation.page) - 1, // 页码从1开始，转换为从0开始的索引
+                  name: 'inkEditor',
+                  type: 'Ink', // 添加type属性，PDF.js需要
+                  color: annotation.color || '#ff0000',
+                  thickness: annotation.lineWidth || 1,
+                  paths: [annotation.path.map(point => [point.x, point.y])], // 转换为PDF.js需要的格式
+                  allRawPaths: [annotation.path.map(point => [point.x, point.y])] // 同时添加allRawPaths，确保标注能正确显示
+                };
+                annotations.push(pdfAnnotation);
+              });
+            } else {
+              // 处理旧格式，按页码分组
+              for (const pageNum in contentObj) {
+                const pageAnnotations = contentObj[pageNum];
+                console.log('页码:', pageNum, '标注数量:', pageAnnotations.length);
+                if (Array.isArray(pageAnnotations)) {
+                  pageAnnotations.forEach(annotation => {
+                    console.log('单个标注数据:', annotation);
+                    // 创建符合PDF.js要求的标注对象
+                    const pdfAnnotation = {
+                      id: 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                      pageIndex: parseInt(pageNum) - 1, // 页码从1开始，转换为从0开始的索引
+                      name: 'inkEditor',
+                      type: 'Ink', // 添加type属性，PDF.js需要
+                      color: annotation.color || '#ff0000',
+                      thickness: annotation.lineWidth || 1,
+                      paths: [annotation.path.map(point => [point.x, point.y])], // 转换为PDF.js需要的格式
+                      allRawPaths: [annotation.path.map(point => [point.x, point.y])] // 同时添加allRawPaths，确保标注能正确显示
+                    };
+                    annotations.push(pdfAnnotation);
+                  });
+                }
+              }
+            }
+            console.log('转换后的批注数据:', JSON.stringify(annotations));
+          } catch (error) {
+            console.error('解析批注数据失败:', error);
+          }
+
+          // 存储转换后的批注数据到全局变量
+          window.annotationData = annotations;
+          console.log('批注数据已存储到全局变量');
+
+          // 检查PDFViewerApplication状态
+          console.log('PDFViewerApplication存在:', !!window.PDFViewerApplication);
+          console.log('PDFDocument存在:', window.PDFViewerApplication ? !!window.PDFViewerApplication.pdfDocument : false);
+
+          // 立即加载批注数据，如果PDF文档已经加载完成
+          if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument) {
+            console.log('PDF文档已加载，立即加载批注');
+            window.loadAnnotations(annotations);
+          } else {
+            console.log('PDF文档尚未加载，等待documentloaded事件');
+            // 直接添加documentloaded事件监听器
+            if (window.PDFViewerApplication && window.PDFViewerApplication.eventBus) {
+              console.log('直接添加documentloaded事件监听器');
+              window.PDFViewerApplication.eventBus.on('documentloaded', function () {
+                console.log('documentloaded事件触发，加载存储的批注数据');
+                if (window.annotationData) {
+                  console.log('加载存储的批注数据');
+                  window.loadAnnotations(window.annotationData);
+                } else {
+                  console.log('没有存储的批注数据');
+                }
+              });
+            } else {
+              console.log('PDFViewerApplication或eventBus不可用，等待webviewerloaded事件');
+              // 等待webviewerloaded事件
+              console.log('添加webviewerloaded事件监听器');
+              document.addEventListener('webviewerloaded', function () {
+                console.log('webviewerloaded事件触发，PDF.js加载完成');
+                console.log('当前annotationData:', window.annotationData);
+
+                // 轮询检查PDFViewerApplication和eventBus是否可用
+                let checkCount = 0;
+                const maxChecks = 50; // 最多检查50次，每次间隔100ms
+
+                const checkPDFViewer = setInterval(function () {
+                  checkCount++;
+                  console.log('轮询检查第', checkCount, '次');
+                  console.log('PDFViewerApplication存在:', !!window.PDFViewerApplication);
+                  console.log('eventBus存在:', window.PDFViewerApplication ? !!window.PDFViewerApplication.eventBus : false);
+                  console.log('PDFDocument存在:', window.PDFViewerApplication ? !!window.PDFViewerApplication.pdfDocument : false);
+
+                  if (window.PDFViewerApplication) {
+                    console.log('PDFViewerApplication可用');
+
+                    // 检查eventBus是否可用
+                    if (window.PDFViewerApplication.eventBus) {
+                      console.log('eventBus可用');
+                      clearInterval(checkPDFViewer);
+                      console.log('清除轮询，准备加载批注');
+
+                      // 检查PDF文档是否已经加载完成
+                      if (window.PDFViewerApplication.pdfDocument) {
+                        console.log('PDF文档已加载，立即加载批注');
+                        if (window.annotationData) {
+                          console.log('加载存储的批注数据:', window.annotationData);
+                          window.loadAnnotations(window.annotationData);
+                        } else {
+                          console.log('没有存储的批注数据');
+                        }
+                      } else {
+                        // 添加documentloaded事件监听器
+                        console.log('添加documentloaded事件监听器');
+                        window.PDFViewerApplication.eventBus.on('documentloaded', function () {
+                          console.log('documentloaded事件触发，加载存储的批注数据');
+                          console.log('当前annotationData:', window.annotationData);
+                          if (window.annotationData) {
+                            console.log('加载存储的批注数据:', window.annotationData);
+                            window.loadAnnotations(window.annotationData);
+                          } else {
+                            console.log('没有存储的批注数据');
+                          }
+                        });
+                      }
+                    } else {
+                      console.log('eventBus尚未可用，继续检查...');
+                    }
+                  } else {
+                    console.log('PDFViewerApplication尚未可用，继续检查...');
+                  }
+
+                  // 达到最大检查次数，停止轮询
+                  if (checkCount >= maxChecks) {
+                    clearInterval(checkPDFViewer);
+                    console.error('超时：PDFViewerApplication或eventBus不可用');
+                    console.log('当前PDFViewerApplication:', window.PDFViewerApplication);
+                  }
+                }, 100);
+              });
+            }
+          }
+        }
+      }).catch(err => {
+        console.log('获取批注数据请求失败:', err);
+        console.log('错误详情:', JSON.stringify(err, null, 2));
+      });
+    } else {
+      console.log('未获取到文件名，跳过请求');
+    }
+  </script>
+
+  <script>
+    // 配置PDF.js以允许跨域加载
+    const DEFAULT_URL = "";
+    // 使用正确的PDF.js引用路径
+    const PDFJS = window['pdfjs'] || window['PDFJS'] || window['pdfjsLib'];
+    PDFJS.GlobalWorkerOptions.workerSrc = '../build/pdf.worker.js';
+
+    // 允许跨域加载
+    PDFJS.cMapUrl = 'cmaps/';
+    PDFJS.cMapPacked = true;
+    // 启用跨域支持
+    PDFJS.disableRange = true;
+    PDFJS.disableStream = true;
+
+    // 启用批注功能
+    window.PDFViewerApplicationOptions = {
+      annotationEditorMode: 15, // 15 = INK (启用墨迹批注)
+      annotationMode: 2, // 2 = ENABLE_FORMS (启用表单和批注)
+      enableScripting: true
+    };
+
+    // 全局批注存储对象
+    let globalAnnotationsByPage = {};
+
+    // 与uni-app通信
+    // else if (data.type === 'clearAnnotations') {
+    //     clearAnnotations();
+    //   }
+    window.addEventListener('message', function (e) {
+      const data = e.data;
+      if (data.type === 'setAnnotationMode') {
+        setAnnotationMode(data.mode);
+      }  else if (data.type === 'saveAnnotations') {
+        saveAnnotations();
+      } else if (data.type === 'loadAnnotations') {
+        // 解析content数据
+        let annotations = [];
+        try {
+          // 检查data.annotations是否是字符串，如果是则解析为对象
+          const contentObj = typeof data.annotations === 'string' ? JSON.parse(data.annotations) : data.annotations;
+          console.log('原始content数据:', contentObj);
+          // 遍历contentObj，将标注数据转换为PDF.js需要的格式
+          for (const pageNum in contentObj) {
+            const pageAnnotations = contentObj[pageNum];
+            console.log('页码:', pageNum, '标注数量:', pageAnnotations.length);
+            pageAnnotations.forEach(annotation => {
+              console.log('单个标注数据:', annotation);
+              // 创建符合PDF.js要求的标注对象
+              const pdfAnnotation = {
+                id: 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                pageIndex: parseInt(pageNum) - 1, // 页码从1开始，转换为从0开始的索引
+                name: 'inkEditor',
+                type: 'Ink', // 添加type属性，PDF.js需要
+                color: annotation.color || '#ff0000',
+                thickness: annotation.lineWidth || 1,
+                paths: [annotation.path.map(point => [point.x, point.y])], // 转换为PDF.js需要的格式
+                allRawPaths: [annotation.path.map(point => [point.x, point.y])] // 同时添加allRawPaths，确保标注能正确显示
+              };
+              annotations.push(pdfAnnotation);
+            });
+          }
+          console.log('解析后的标注数据:', annotations);
+          window.loadAnnotations(annotations);
+        } catch (error) {
+          console.error('解析标注数据失败:', error);
+        }
+      }
+    });
+
+    function setAnnotationMode(mode) {
+      if (window.PDFViewerApplication) {
+        const viewer = window.PDFViewerApplication.pdfViewer;
+        if (mode === 'freeText') {
+          viewer.annotationEditorMode = 3; // FREETEXT
+        } else if (mode === 'ink') {
+          viewer.annotationEditorMode = 15; // INK
+        } else if (mode === 'stamp') {
+          viewer.annotationEditorMode = 13; // STAMP
+        } else {
+          viewer.annotationEditorMode = 0; // NONE (DISABLED)
+        }
+      }
+    }
+
+    // function clearAnnotations() {
+    //   if (window.PDFViewerApplication) {
+    //     const pdfDocument = window.PDFViewerApplication.pdfDocument;
+    //     if (pdfDocument && pdfDocument.annotationStorage) {
+    //       // 遍历并删除所有批注
+    //       const annotations = pdfDocument.annotationStorage.getAll();
+    //       if (typeof annotations === 'object' && annotations !== null) {
+    //         Object.keys(annotations).forEach(key => {
+    //           pdfDocument.annotationStorage.remove(key);
+    //         });
+    //       }
+    //       window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+    //     }
+    //   }
+    // }
+
+
+
+    function saveAnnotations() {
+      if (window.PDFViewerApplication) {
+        const pdfDocument = window.PDFViewerApplication.pdfDocument;
+        if (pdfDocument && pdfDocument.annotationStorage) {
+          const annotations = pdfDocument.annotationStorage.getAll();
+          // 发送批注数据回uni-app
+          if (window.parent) {
+            window.parent.postMessage({ type: 'annotationsSaved', annotations: annotations }, '*');
+          }
+        }
+      }
+    }
+
+    // 全局注释变量
+    let annotations;
+    // 全局绘图数据存储
+    let globalDrawData = {};
+
+    // 绘制矩形批注函数
+    function drawAnnotation(annotationData) {
+      var x = annotationData.x; // X 坐标位置
+      var y = annotationData.y; // Y 坐标位置
+      var width = annotationData.width; // 宽度
+      var height = annotationData.height; // 高度
+      
+      console.log('=== 开始绘制矩形批注 ===', annotationData);
+      
+      // 方法1：尝试从PDFViewerApplication获取canvas
+      if (window.PDFViewerApplication && window.PDFViewerApplication.pdfViewer) {
+        console.log('使用方法1: 从PDFViewerApplication获取canvas');
+        const pdfViewer = window.PDFViewerApplication.pdfViewer;
+        console.log('pdfViewer:', pdfViewer);
+        
+        // 获取当前页面的页面视图
+        const currentPage = window.PDFViewerApplication.page;
+        console.log('当前页码:', currentPage);
+        
+        const pageView = pdfViewer.getPageView(currentPage - 1); // 页面从1开始，索引从0开始
+        console.log('pageView:', pageView);
+        
+        if (pageView) {
+          console.log('获取到页面视图:', pageView);
+          // 尝试不同的方式获取canvas
+          let canvas = null;
+          if (pageView.canvas) {
+            canvas = pageView.canvas;
+            console.log('从pageView.canvas获取到canvas');
+          } else if (pageView.renderingLayer && pageView.renderingLayer.canvas) {
+            canvas = pageView.renderingLayer.canvas;
+            console.log('从pageView.renderingLayer.canvas获取到canvas');
+          } else if (pageView.div) {
+            canvas = pageView.div.querySelector('canvas');
+            console.log('从pageView.div中查询到canvas:', canvas);
+          } else if (pageView.viewer) {
+            canvas = pageView.viewer.querySelector('canvas');
+            console.log('从pageView.viewer中查询到canvas:', canvas);
+          }
+          
+          if (canvas) {
+            console.log('获取到canvas:', canvas);
+            console.log('canvas尺寸:', canvas.width, 'x', canvas.height);
+            try {
+              var context = canvas.getContext('2d');
+              console.log('获取到context:', context);
+              context.beginPath();
+              context.rect(x, y, width, height);
+              context.strokeStyle = 'blue'; // 设置边框颜色为蓝色
+              context.lineWidth = 2; // 设置线条宽度
+              context.stroke(); // 只绘制边框
+              console.log('已绘制矩形批注:', annotationData);
+              return;
+            } catch (e) {
+              console.error('在canvas上绘制失败:', e);
+            }
+          } else {
+            console.error('无法从pageView获取canvas');
+          }
+        } else {
+          console.error('无法获取pageView');
+        }
+      } else {
+        console.error('PDFViewerApplication或pdfViewer不可用');
+      }
+      
+      // 方法2：直接从DOM中查询canvas元素
+      console.log('使用方法2: 从DOM中查询canvas');
+      const canvases = document.querySelectorAll('canvas');
+      console.log('找到的canvas数量:', canvases.length);
+      
+      for (let i = 0; i < canvases.length; i++) {
+        const canvas = canvases[i];
+        console.log('检查canvas:', i, canvas);
+        console.log('canvas尺寸:', canvas.width, 'x', canvas.height);
+        // 尝试在每个canvas上绘制
+        try {
+          var context = canvas.getContext('2d');
+          console.log('获取到context:', context);
+          context.beginPath();
+          context.rect(x, y, width, height);
+          context.strokeStyle = 'blue'; // 设置边框颜色为蓝色
+          context.lineWidth = 2; // 设置线条宽度
+          context.stroke(); // 只绘制边框
+          console.log('已在canvas', i, '上绘制矩形批注:', annotationData);
+          return;
+        } catch (e) {
+          console.error('在canvas', i, '上绘制失败:', e);
+        }
+      }
+      
+      // 方法3：尝试从特定的PDF.js容器中查询canvas
+      console.log('使用方法3: 从PDF.js容器中查询canvas');
+      const pdfContainer = document.querySelector('.pdfViewer');
+      if (pdfContainer) {
+        console.log('找到pdfContainer:', pdfContainer);
+        const containerCanvas = pdfContainer.querySelector('canvas');
+        if (containerCanvas) {
+          console.log('从pdfContainer获取到canvas:', containerCanvas);
+          try {
+            var context = containerCanvas.getContext('2d');
+            console.log('获取到context:', context);
+            context.beginPath();
+            context.rect(x, y, width, height);
+            context.strokeStyle = 'blue'; // 设置边框颜色为蓝色
+            context.lineWidth = 2; // 设置线条宽度
+            context.stroke(); // 只绘制边框
+            console.log('已在pdfContainer的canvas上绘制矩形批注:', annotationData);
+            return;
+          } catch (e) {
+            console.error('在pdfContainer的canvas上绘制失败:', e);
+          }
+        } else {
+          console.error('无法从pdfContainer获取canvas');
+        }
+      } else {
+        console.error('无法找到pdfContainer');
+      }
+      
+      console.error('=== 无法找到可用的canvas元素 ===');
+    }
+
+    // 监听页面渲染完成事件，绘制示例批注
+    function setupAnnotationDrawing() {
+      console.log('=== 开始设置批注绘制功能 ===');
+      
+      // 直接尝试绘制批注，不依赖事件监听器
+      console.log('直接尝试绘制批注');
+      drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+      
+      // 检查PDFViewerApplication是否可用
+      if (window.PDFViewerApplication) {
+        console.log('PDFViewerApplication可用');
+        
+        // 检查eventBus是否可用
+        if (window.PDFViewerApplication.eventBus) {
+          console.log('eventBus可用，添加事件监听器');
+          // 监听pagesloaded事件，确保页面加载后绘制批注
+          window.PDFViewerApplication.eventBus.on('pagesloaded', function () {
+            console.log('pagesloaded事件触发，准备绘制批注');
+            
+            // 等待一小段时间，确保页面完全渲染
+            setTimeout(function () {
+              console.log('尝试绘制矩形批注');
+              // 绘制示例批注
+              drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+            }, 1000); // 增加等待时间，确保页面完全渲染
+          });
+          
+          // 监听pagechange事件，在页面切换时也尝试绘制批注
+          window.PDFViewerApplication.eventBus.on('pagechange', function () {
+            console.log('pagechange事件触发，准备绘制批注');
+            setTimeout(function () {
+              console.log('尝试在页面切换后绘制矩形批注');
+              drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+            }, 500);
+          });
+          
+          // 监听textlayerrendered事件，确保文本层渲染完成后绘制批注
+          window.PDFViewerApplication.eventBus.on('textlayerrendered', function (event) {
+            console.log('textlayerrendered事件触发，准备绘制批注', event);
+            setTimeout(function () {
+              console.log('尝试在文本层渲染完成后绘制矩形批注');
+              drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+            }, 300);
+          });
+        } else {
+          console.log('eventBus不可用，等待eventBus准备就绪');
+          // 轮询检查eventBus是否可用
+          let checkCount = 0;
+          const maxChecks = 50;
+          const checkInterval = setInterval(function() {
+            checkCount++;
+            if (window.PDFViewerApplication.eventBus) {
+              clearInterval(checkInterval);
+              console.log('eventBus准备就绪，添加事件监听器');
+              // 监听pagesloaded事件，确保页面加载后绘制批注
+              window.PDFViewerApplication.eventBus.on('pagesloaded', function () {
+                console.log('pagesloaded事件触发，准备绘制批注');
+                
+                // 等待一小段时间，确保页面完全渲染
+                setTimeout(function () {
+                  console.log('尝试绘制矩形批注');
+                  // 绘制示例批注
+                  drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+                }, 1000); // 增加等待时间，确保页面完全渲染
+              });
+              
+              // 监听pagechange事件，在页面切换时也尝试绘制批注
+              window.PDFViewerApplication.eventBus.on('pagechange', function () {
+                console.log('pagechange事件触发，准备绘制批注');
+                setTimeout(function () {
+                  console.log('尝试在页面切换后绘制矩形批注');
+                  drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+                }, 500);
+              });
+              
+              // 监听textlayerrendered事件，确保文本层渲染完成后绘制批注
+              window.PDFViewerApplication.eventBus.on('textlayerrendered', function (event) {
+                console.log('textlayerrendered事件触发，准备绘制批注', event);
+                setTimeout(function () {
+                  console.log('尝试在文本层渲染完成后绘制矩形批注');
+                  drawAnnotation({ x: 100, y: 200, width: 50, height: 30 });
+                }, 300);
+              });
+            } else if (checkCount >= maxChecks) {
+              clearInterval(checkInterval);
+              console.error('eventBus不可用，无法添加事件监听器');
+            }
+          }, 100);
+        }
+      } else {
+        console.log('PDFViewerApplication不可用，等待PDF.js加载完成');
+        // 等待webviewerloaded事件
+        document.addEventListener('webviewerloaded', function () {
+          console.log('webviewerloaded事件触发，PDF.js加载完成');
+          // 再次尝试设置批注绘制功能
+          setupAnnotationDrawing();
+        });
+      }
+    }
+
+    // 添加批注到特定坐标点
+    window.addAnnotationAtCoordinate = function (pageNumber, x, y, width, height, text, color = '#ff0000', thickness = 1) {
+      console.log('添加批注到特定坐标:', { pageNumber, x, y, width, height, text, color, thickness });
+
+      if (!window.PDFViewerApplication || !window.PDFViewerApplication.pdfDocument || !window.PDFViewerApplication.pdfDocument.annotationStorage) {
+        console.error('PDFViewerApplication或annotationStorage不可用');
+        return false;
+      }
+
+      try {
+        // 计算批注路径
+        // 为矩形批注创建四个点
+        const path = [
+          [x, y],
+          [x + width, y],
+          [x + width, y + height],
+          [x, y + height],
+          [x, y] // 闭合路径
+        ];
+
+        // 创建批注对象
+        const annotation = {
+          id: 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+          pageIndex: pageNumber - 1, // 页码从1开始，转换为从0开始的索引
+          name: 'inkEditor',
+          type: 'Ink', // 添加type属性，PDF.js需要
+          color: color,
+          thickness: thickness,
+          paths: [path],
+          allRawPaths: [path]
+        };
+
+        // 保存批注到存储
+        window.PDFViewerApplication.pdfDocument.annotationStorage.setValue(annotation.id, annotation);
+
+        // 触发批注存储变化事件
+        if (window.PDFViewerApplication.eventBus) {
+          window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+        }
+
+        // 强制重新渲染PDF页面
+        const pdfViewer = window.PDFViewerApplication.pdfViewer;
+        if (pdfViewer) {
+          const pageView = pdfViewer.getPageView(pageNumber - 1);
+          if (pageView) {
+            pageView.draw();
+          }
+        }
+
+        console.log('批注添加成功:', annotation);
+        return true;
+      } catch (error) {
+        console.error('添加批注失败:', error);
+        return false;
+      }
+    }
+
+    // 解析content数据并转换为PDF.js需要的批注格式
+    window.parseContentData = function (contentData) {
+      console.log('开始解析content数据:', contentData);
+      let annotations = [];
+      try {
+        // 检查contentData是否是字符串，如果是则解析为对象
+        const contentObj = typeof contentData === 'string' ? JSON.parse(contentData) : contentData;
+        console.log('解析后的content对象:', contentObj);
+
+        // 遍历contentObj，将标注数据转换为PDF.js需要的格式
+        for (const pageNum in contentObj) {
+          const pageAnnotations = contentObj[pageNum];
+          console.log('页码:', pageNum, '标注数量:', pageAnnotations.length);
+          pageAnnotations.forEach(annotation => {
+            console.log('单个标注数据:', annotation);
+            
+            // 根据标注类型创建不同的PDF.js批注对象
+            let pdfAnnotation;
+            
+            if (annotation.type === 'text') {
+              // 处理文本批注
+              pdfAnnotation = {
+                id: annotation.id || 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                pageIndex: parseInt(pageNum) - 1, // 页码从1开始，转换为从0开始的索引
+                name: 'textEditor',
+                type: 'FreeText', // PDF.js中的文本批注类型
+                color: annotation.color || '#ff0000',
+                rect: [annotation.x, annotation.y, annotation.x + (annotation.width || 100), annotation.y + (annotation.height || 50)], // 矩形框坐标
+                contents: annotation.text || '批注内容', // 批注文本内容
+                fontSize: annotation.fontSize || 12 // 字体大小
+              };
+            } else {
+              // 处理默认的墨迹批注
+              pdfAnnotation = {
+                id: annotation.id || 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                pageIndex: parseInt(pageNum) - 1, // 页码从1开始，转换为从0开始的索引
+                name: 'inkEditor',
+                type: 'Ink', // 添加type属性，PDF.js需要
+                color: annotation.color || '#ff0000',
+                thickness: annotation.lineWidth || 1,
+                paths: [annotation.path.map(point => [point.x, point.y])], // 转换为PDF.js需要的格式
+                allRawPaths: [annotation.path.map(point => [point.x, point.y])] // 同时添加allRawPaths，确保标注能正确显示
+              };
+            }
+            
+            annotations.push(pdfAnnotation);
+          });
+        }
+        console.log('转换后的批注数据:', annotations);
+        return annotations;
+      } catch (error) {
+        console.error('解析content数据失败:', error);
+        return [];
+      }
+    };
+
+    // 将content数据渲染到PDF上
+    window.renderContentToPDF = function (contentData) {
+      console.log('开始将content数据渲染到PDF上:', contentData);
+      try {
+        // 解析content数据
+        const annotations = window.parseContentData(contentData);
+
+        // 检查PDFViewerApplication是否可用
+        if (window.PDFViewerApplication) {
+          console.log('PDFViewerApplication可用，直接加载批注');
+          window.loadAnnotations(annotations);
+        } else {
+          console.log('PDFViewerApplication不可用，等待webviewerloaded事件');
+          // 等待PDF.js加载完成
+          document.addEventListener('webviewerloaded', function () {
+            console.log('webviewerloaded事件触发，PDF.js加载完成');
+            // 再次检查PDFViewerApplication是否可用
+            if (window.PDFViewerApplication) {
+              window.loadAnnotations(annotations);
+            } else {
+              console.error('PDFViewerApplication仍然不可用');
+            }
+          });
+        }
+        return true;
+      } catch (error) {
+        console.error('渲染content数据失败:', error);
+        return false;
+      }
+    };
+
+    // 全局加载批注函数
+    window.loadAnnotations = function (annotations) {
+      console.log('开始加载标注:', annotations);
+      // 检查annotationManager是否存在
+      if (window.annotationManager) {
+        console.log('使用自定义批注系统加载批注');
+        // 转换批注数据格式为PDFAnnotationManager期望的格式
+        const formattedAnnotations = {
+          annotations: []
+        };
+        
+        // 按页面分组批注
+        const annotationsByPage = {};
+        annotations.forEach(annotation => {
+          const pageNumber = annotation.pageIndex + 1; // 转换为从1开始的页码
+          if (!annotationsByPage[pageNumber]) {
+            annotationsByPage[pageNumber] = [];
+          }
+          // 转换为PDFAnnotationManager期望的格式
+          const formattedAnnotation = {
+            id: annotation.id,
+            type: 'ink', // 假设所有批注都是墨迹类型
+            page: pageNumber,
+            x: 0, // 暂时设置为0，因为我们需要根据paths计算实际位置
+            y: 0,
+            width: 0,
+            height: 0,
+            content: annotation.content || '',
+            color: annotation.color,
+            paths: annotation.paths ? [annotation.paths.map(point => [point.x, point.y])] : [], // 确保paths格式正确
+            allRawPaths: annotation.paths ? [annotation.paths.map(point => [point.x, point.y])] : [], // 同时添加allRawPaths
+            thickness: annotation.thickness // 传递线条厚度
+          };
+          annotationsByPage[pageNumber].push(formattedAnnotation);
+        });
+        
+        // 构建formattedAnnotations对象
+        for (const pageNumber in annotationsByPage) {
+          formattedAnnotations.annotations.push({
+            page: parseInt(pageNumber),
+            items: annotationsByPage[pageNumber]
+          });
+        }
+        
+        console.log('转换后的批注数据格式:', formattedAnnotations);
+        // 调用PDFAnnotationManager的loadAnnotations方法
+        window.annotationManager.loadAnnotations(formattedAnnotations);
+      } else if (window.PDFViewerApplication) {
+        const pdfDocument = window.PDFViewerApplication.pdfDocument;
+        if (pdfDocument && pdfDocument.annotationStorage) {
+            // 加载保存的批注
+            if (annotations && annotations.length > 0) {
+              console.log('加载新批注数量:', annotations.length);
+              annotations.forEach(annotation => {
+                console.log('保存批注:', annotation);
+                // 确保批注对象包含必要的属性
+                if (annotation.path && !annotation.paths) {
+                  // 转换path格式为PDF.js需要的格式
+                  annotation.paths = [annotation.path.map(point => [point.x, point.y])];
+                  annotation.allRawPaths = [annotation.path.map(point => [point.x, point.y])];
+                }
+                pdfDocument.annotationStorage.setValue(annotation.id, annotation);
+              });
+            }
+          // 触发批注存储变化事件
+          console.log('触发annotationstoragechanged事件');
+          if (window.PDFViewerApplication && window.PDFViewerApplication.eventBus) {
+            window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+          } else {
+            console.error('eventBus不可用，无法触发annotationstoragechanged事件');
+          }
+          // 强制重新渲染PDF页面
+          const pdfViewer = window.PDFViewerApplication.pdfViewer;
+          if (pdfViewer) {
+            console.log('强制重新渲染PDF页面');
+
+            // 检查页面是否已加载
+            if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument && window.PDFViewerApplication.pdfDocument.numPages > 0) {
+              // 等待页面视图创建完成
+              setTimeout(() => {
+                // 尝试获取页面视图
+                let pageViews = [];
+                if (typeof pdfViewer.getPageViews === 'function') {
+                  pageViews = pdfViewer.getPageViews();
+                } else if (pdfViewer.pages) {
+                  // 尝试使用pages属性
+                  pageViews = pdfViewer.pages;
+                } else if (pdfViewer._pages) {
+                  // 尝试使用_pages属性
+                  pageViews = pdfViewer._pages;
+                } else if (window.PDFViewerApplication.pdfDocument.numPages > 0) {
+                  // 尝试使用getPageView方法获取每个页面
+                  for (let i = 0; i < window.PDFViewerApplication.pdfDocument.numPages; i++) {
+                    const pageView = pdfViewer.getPageView(i);
+                    if (pageView) {
+                      pageViews.push(pageView);
+                    }
+                  }
+                }
+
+                // 去重页面视图，避免重复渲染
+                const uniquePageViews = [];
+                const pageViewIds = new Set();
+                pageViews.forEach(pageView => {
+                  if (pageView && !pageViewIds.has(pageView.id)) {
+                    pageViewIds.add(pageView.id);
+                    uniquePageViews.push(pageView);
+                  }
+                });
+
+                console.log('页面数量:', uniquePageViews ? uniquePageViews.length : 0);
+                if (uniquePageViews && Array.isArray(uniquePageViews)) {
+                  uniquePageViews.forEach(pageView => {
+                    if (pageView) {
+                      try {
+                        console.log('渲染页面:', pageView.id);
+                        // 检查页面是否已加载
+                        if (pageView.pdfPage) {
+                          try {
+                            // 尝试调用批注层渲染方法
+                            if (typeof pageView.renderAnnotationLayer === 'function') {
+                              console.log('调用renderAnnotationLayer方法');
+                              pageView.renderAnnotationLayer();
+                            } else if (typeof pageView._renderAnnotationLayer === 'function') {
+                              console.log('调用_renderAnnotationLayer方法');
+                              pageView._renderAnnotationLayer();
+                            } else if (typeof pageView.draw === 'function') {
+                              // 检查页面状态，避免在页面正在渲染时调用draw方法
+                              if (!pageView.renderingState || pageView.renderingState === 0) { // 0 表示 new 状态
+                                console.log('调用draw方法');
+                                pageView.draw();
+                              } else {
+                                console.log('页面正在渲染，跳过draw方法');
+                              }
+                            }
+                          } catch (e) {
+                            // 忽略"Must be in new state before drawing"错误
+                            if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                              console.error('重新渲染页面时出错:', e);
+                            } else {
+                              console.log('忽略Must be in new state before drawing错误');
+                            }
+                          }
+                        } else {
+                          console.log('页面尚未加载，等待页面加载完成');
+                          // 等待页面加载完成后再渲染
+                          if (pageView.loadPromise) {
+                            pageView.loadPromise.then(() => {
+                              try {
+                                // 尝试调用批注层渲染方法
+                                if (typeof pageView.renderAnnotationLayer === 'function') {
+                                  console.log('调用renderAnnotationLayer方法');
+                                  pageView.renderAnnotationLayer();
+                                } else if (typeof pageView._renderAnnotationLayer === 'function') {
+                                  console.log('调用_renderAnnotationLayer方法');
+                                  pageView._renderAnnotationLayer();
+                                } else if (typeof pageView.draw === 'function') {
+                              // 检查页面状态，避免在页面正在渲染时调用draw方法
+                              if (!pageView.renderingState || pageView.renderingState === 0) { // 0 表示 new 状态
+                                console.log('调用draw方法');
+                                pageView.draw();
+                              } else {
+                                console.log('页面正在渲染，跳过draw方法');
+                              }
+                                }
+                              } catch (e) {
+                                // 忽略"Must be in new state before drawing"错误
+                                if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                                  console.error('重新渲染页面时出错:', e);
+                                } else {
+                                  console.log('忽略Must be in new state before drawing错误');
+                                }
+                              }
+                            });
+                          } else {
+                            // 尝试使用setTimeout等待页面加载
+                            setTimeout(() => {
+                              try {
+                                // 尝试调用批注层渲染方法
+                                if (typeof pageView.renderAnnotationLayer === 'function') {
+                                  console.log('调用renderAnnotationLayer方法');
+                                  pageView.renderAnnotationLayer();
+                                } else if (typeof pageView._renderAnnotationLayer === 'function') {
+                                  console.log('调用_renderAnnotationLayer方法');
+                                  pageView._renderAnnotationLayer();
+                                } else if (typeof pageView.draw === 'function') {
+                              // 检查页面状态，避免在页面正在渲染时调用draw方法
+                              if (!pageView.renderingState || pageView.renderingState === 0) { // 0 表示 new 状态
+                                console.log('调用draw方法');
+                                pageView.draw();
+                              } else {
+                                console.log('页面正在渲染，跳过draw方法');
+                              }
+                                }
+                              } catch (e) {
+                                // 忽略"Must be in new state before drawing"错误
+                                if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                                  console.error('重新渲染页面时出错:', e);
+                                } else {
+                                  console.log('忽略Must be in new state before drawing错误');
+                                }
+                              }
+                            }, 200);
+                          }
+                        }
+                      } catch (e) {
+                        console.error('重新渲染页面时出错:', e);
+                      }
+                    }
+                  });
+                }
+              }, 100);
+            } else {
+              console.log('页面尚未加载，等待pagesloaded事件');
+              // 监听pagesloaded事件，确保页面加载后重新渲染
+              if (window.PDFViewerApplication && window.PDFViewerApplication.eventBus) {
+                window.PDFViewerApplication.eventBus.once('pagesloaded', () => {
+                  console.log('pagesloaded事件触发，重新渲染页面');
+                  // 尝试获取页面视图
+                  let pageViews = [];
+                  if (typeof pdfViewer.getPageViews === 'function') {
+                    pageViews = pdfViewer.getPageViews();
+                  } else if (pdfViewer.pages) {
+                    // 尝试使用pages属性
+                    pageViews = pdfViewer.pages;
+                  } else if (pdfViewer._pages) {
+                    // 尝试使用_pages属性
+                    pageViews = pdfViewer._pages;
+                  } else if (window.PDFViewerApplication.pdfDocument.numPages > 0) {
+                    // 尝试使用getPageView方法获取每个页面
+                    for (let i = 0; i < window.PDFViewerApplication.pdfDocument.numPages; i++) {
+                      const pageView = pdfViewer.getPageView(i);
+                      if (pageView) {
+                        pageViews.push(pageView);
+                      }
+                    }
+                  }
+
+                  console.log('页面数量:', pageViews ? pageViews.length : 0);
+                  if (pageViews && Array.isArray(pageViews)) {
+                    pageViews.forEach(pageView => {
+                      if (pageView) {
+                        try {
+                          console.log('渲染页面:', pageView.id);
+                          // 检查页面是否已加载
+                          if (pageView.pdfPage) {
+                            try {
+                              pageView.draw();
+                            } catch (e) {
+                              // 忽略"Must be in new state before drawing"错误
+                              if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                                console.error('重新渲染页面时出错:', e);
+                              }
+                            }
+                          } else {
+                            console.log('页面尚未加载，等待页面加载完成');
+                            // 等待页面加载完成后再渲染
+                            if (pageView.loadPromise) {
+                              pageView.loadPromise.then(() => {
+                                try {
+                                  pageView.draw();
+                                } catch (e) {
+                                  // 忽略"Must be in new state before drawing"错误
+                                  if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                                    console.error('重新渲染页面时出错:', e);
+                                  }
+                                }
+                              });
+                            } else {
+                              // 尝试使用setTimeout等待页面加载
+                              setTimeout(() => {
+                                try {
+                                  pageView.draw();
+                                } catch (e) {
+                                  // 忽略"Must be in new state before drawing"错误
+                                  if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                                    console.error('重新渲染页面时出错:', e);
+                                  }
+                                }
+                              }, 200);
+                            }
+                          }
+                        } catch (e) {
+                          console.error('重新渲染页面时出错:', e);
+                        }
+                      }
+                    });
+                  }
+                });
+              } else {
+                console.error('eventBus不可用，无法监听pagesloaded事件');
+              }
+            }
+          }
+          // 发送加载成功消息
+          if (window.parent) {
+            window.parent.postMessage({ type: 'annotationsLoaded', annotations: annotations }, '*');
+          }
+        } else {
+          console.error('PDF文档或annotationStorage不可用');
+        }
+      } else {
+        console.error('PDFViewerApplication不可用');
+      }
+    }
+
+    // 发送批注数据请求
+    function sendAnnotationRequest(fileName) {
+      if (fileName) {
+        console.log('开始发送批注数据请求，fileName:', fileName);
+        // 发送GET请求到/portal/annotation/get
+        window.request2({
+          url: `/annotation/get?fileName=${fileName}`,
+          method: 'GET',
+          header: {
+            'Device-Id': window.deviceId || localStorage.getItem('deviceId') || sessionStorage.getItem('deviceId')
+          },
+          complete: function (res) {
+            console.log('获取批注数据请求响应:', JSON.stringify(res));
+          }
+        }).then(data => {
+          console.log('获取批注数据请求成功:', JSON.stringify(data, null, 2));
+          // 处理返回的批注数据
+          if (data.meta && data.meta.code == 1 && data.data) {
+            console.log('获取到批注数据:', JSON.stringify(data.data));
+
+            // 解析content数据
+            let annotations = [];
+            try {
+              // 检查data.data.content是否是字符串，如果是则解析为对象
+              const contentObj = typeof data.data.content === 'string' ? JSON.parse(data.data.content) : data.data.content;
+              console.log('解析后的content数据:', contentObj);
+
+              // 遍历contentObj，将标注数据转换为PDF.js需要的格式
+              for (const pageNum in contentObj) {
+                const pageAnnotations = contentObj[pageNum];
+                console.log('页码:', pageNum, '标注数量:', pageAnnotations.length);
+                pageAnnotations.forEach(annotation => {
+                  console.log('单个标注数据:', annotation);
+                  // 创建符合PDF.js要求的标注对象
+                  const pdfAnnotation = {
+                    id: 'annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                    pageIndex: parseInt(pageNum) - 1, // 页码从1开始，转换为从0开始的索引
+                    name: 'inkEditor',
+                    type: 'Ink', // 添加type属性，PDF.js需要
+                    color: annotation.color || '#ff0000',
+                    thickness: annotation.lineWidth || 1,
+                    paths: [annotation.path.map(point => [point.x, point.y])], // 转换为PDF.js需要的格式
+                    allRawPaths: [annotation.path.map(point => [point.x, point.y])] // 同时添加allRawPaths，确保标注能正确显示
+                  };
+                  annotations.push(pdfAnnotation);
+                });
+              }
+              console.log('转换后的批注数据:', annotations);
+            } catch (error) {
+              console.error('解析批注数据失败:', error);
+            }
+
+            // 存储转换后的批注数据到全局变量
+            window.annotationData = annotations;
+            console.log('批注数据已存储到全局变量');
+
+            // 检查PDFViewerApplication状态
+            console.log('PDFViewerApplication存在:', !!window.PDFViewerApplication);
+            console.log('PDFDocument存在:', window.PDFViewerApplication ? !!window.PDFViewerApplication.pdfDocument : false);
+
+            // 立即加载批注数据，如果PDF文档已经加载完成
+            if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument) {
+              console.log('PDF文档已加载，立即加载批注');
+              window.loadAnnotations(annotations);
+            } else {
+              console.log('PDF文档尚未加载，等待documentloaded事件');
+            }
+          }
+        }).catch(err => {
+          console.log('获取批注数据请求失败:', err);
+          console.log('错误详情:', JSON.stringify(err, null, 2));
+        });
+      }
+    }
+
+    // 初始化PDF.js事件监听器
+    function initPDFjsEventListeners() {
+      console.log('初始化PDF.js事件监听器');
+
+      // 设置批注绘制功能
+      setupAnnotationDrawing();
+
+      // 检查初始状态
+      console.log('初始状态 - PDFViewerApplication:', window.PDFViewerApplication);
+      console.log('初始状态 - PDFViewerApplication存在:', !!window.PDFViewerApplication);
+      console.log('初始状态 - eventBus存在:', window.PDFViewerApplication ? !!window.PDFViewerApplication.eventBus : false);
+
+      // 监听documentinit事件
+      if (window.PDFViewerApplication && window.PDFViewerApplication.eventBus) {
+        console.log('开始添加事件监听器');
+
+        window.PDFViewerApplication.eventBus.on('documentinit', function () {
+          console.log('documentinit事件触发');
+          console.log('documentinit - URL:', window.PDFViewerApplication?.url);
+          console.log('documentinit - _docFilename:', window.PDFViewerApplication?._docFilename);
+
+          // 尝试从PDFViewerApplication中获取fileName并发送请求
+          const docFilename = window.PDFViewerApplication._docFilename || '';
+          if (docFilename && !window.fileName) {
+            console.log('从PDFViewerApplication获取fileName并发送请求:', docFilename);
+            window.fileName = docFilename;
+            sendAnnotationRequest(docFilename);
+          }
+        });
+
+        // 监听批注变化事件，实时更新全局绘图数据
+        window.PDFViewerApplication.eventBus.on('annotationstoragechanged', function () {
+          console.log('annotationstoragechanged事件触发');
+          if (window.PDFViewerApplication.pdfDocument && window.PDFViewerApplication.pdfDocument.annotationStorage) {
+            const allAnnotations = window.PDFViewerApplication.pdfDocument.annotationStorage.getAll();
+            const drawDataByPage = {};
+
+            if (typeof allAnnotations === 'object' && allAnnotations !== null) {
+              Object.values(allAnnotations).forEach(annotation => {
+                if (annotation.name === 'inkEditor') {
+                  const pageNumber = (annotation.pageIndex || 0) + 1;
+                  if (!drawDataByPage[pageNumber]) {
+                    drawDataByPage[pageNumber] = [];
+                  }
+
+                  let path = [];
+                  if (annotation.allRawPaths) {
+                    path = [].concat.apply([], annotation.allRawPaths.map(segment => {
+                      return segment.map(point => {
+                        return { x: point[0], y: point[1] };
+                      });
+                    }));
+                  } else if (annotation.paths) {
+                    path = [].concat.apply([], annotation.paths.map(segment => {
+                      return segment.map(point => {
+                        return { x: point[0], y: point[1] };
+                      });
+                    }));
+                  }
+
+                  if (path.length > 0) {
+                    const drawData = {
+                      id: annotation.id,
+                      type: 'draw',
+                      path: path,
+                      color: annotation.color || '#FF0000',
+                      lineWidth: annotation.thickness || 3
+                    };
+                    drawDataByPage[pageNumber].push(drawData);
+                  }
+                }
+              });
+            }
+
+            globalDrawData = drawDataByPage;
+            console.log('已更新全局绘图数据:', JSON.stringify(globalDrawData, null, 2));
+          }
+        });
+
+        // 监听PDF文档加载完成事件，加载存储的批注数据
+        window.PDFViewerApplication.eventBus.on('documentloaded', function () {
+          console.log('documentloaded事件触发');
+
+          // 检查是否有存储的批注数据
+          if (window.annotationData) {
+            console.log('加载存储的批注数据');
+            window.loadAnnotations(window.annotationData);
+          } else {
+            console.log('没有存储的批注数据');
+          }
+        });
+
+        // 添加额外的事件监听器来确保我们能捕获到文档加载完成
+        window.PDFViewerApplication.eventBus.on('pagesloaded', function () {
+          console.log('pagesloaded事件触发');
+          // 这里也可以添加获取fileName的逻辑，作为备份
+          const urlFileName = window.getURLParameter('fileName');
+          const fileName = urlFileName || window.PDFViewerApplication._docFilename || '';
+          console.log('pagesloaded - 获取到的fileName:', fileName);
+
+          // 如果还没有发送过批注数据请求，尝试发送
+          if (fileName && !window.annotationData) {
+            console.log('pagesloaded - 发送批注数据请求:', fileName);
+            sendAnnotationRequest(fileName);
+          }
+        });
+      } else {
+        console.error('PDFViewerApplication或eventBus不可用');
+        // 尝试延迟检查
+        setTimeout(function () {
+          console.log('延迟检查 - PDFViewerApplication:', window.PDFViewerApplication);
+          console.log('延迟检查 - eventBus:', window.PDFViewerApplication ? window.PDFViewerApplication.eventBus : false);
+        }, 1000);
+      }
+    }
+
+    // 实现自定义批注功能
+    function initCustomAnnotation() {
+      console.log('=== 初始化自定义批注功能 ===');
+      
+      // 检查PDFViewerApplication是否可用
+      if (window.PDFViewerApplication) {
+        console.log('PDFViewerApplication可用');
+        
+        // 监听documentloaded事件，确保文档加载完成
+        if (window.PDFViewerApplication.eventBus) {
+          console.log('添加documentloaded事件监听器');
+          window.PDFViewerApplication.eventBus.on('documentloaded', function () {
+            console.log('documentloaded事件触发，文档加载完成');
+            
+            // 获取批注存储
+            const pdfDocument = window.PDFViewerApplication.pdfDocument;
+            if (pdfDocument && pdfDocument.annotationStorage) {
+              console.log('获取到annotationStorage');
+              
+              // 获取所有批注
+              const annotations = pdfDocument.annotationStorage.getAll();
+              console.log('所有批注:', annotations);
+              
+              // 遍历并处理批注
+              if (typeof annotations === 'object' && annotations !== null) {
+                Object.keys(annotations).forEach(key => {
+                  const annotation = annotations[key];
+                  console.log('处理批注:', annotation);
+                  // 根据需要处理每个批注
+                  // 这里可以添加自定义的批注处理逻辑
+                });
+              }
+            } else {
+              console.error('PDFDocument或annotationStorage不可用');
+            }
+          });
+        } else {
+          console.error('eventBus不可用');
+        }
+      } else {
+        console.error('PDFViewerApplication不可用');
+      }
+    }
+
+    // 添加自定义批注
+    window.addCustomAnnotation = function (pageNumber, x, y, width, height, text, color = '#ff0000', fontSize = 12) {
+      console.log('添加自定义批注:', { pageNumber, x, y, width, height, text, color, fontSize });
+      
+      // 检查PDFViewerApplication是否可用
+      if (window.PDFViewerApplication) {
+        const pdfDocument = window.PDFViewerApplication.pdfDocument;
+        if (pdfDocument && pdfDocument.annotationStorage) {
+          // 创建批注对象
+          const annotation = {
+            id: 'custom_annotation_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+            pageIndex: pageNumber - 1, // 页码从1开始，转换为从0开始的索引
+            name: 'customEditor',
+            type: 'FreeText', // 文本批注类型
+            color: color,
+            rect: [x, y, x + width, y + height], // 矩形框坐标
+            contents: text, // 批注文本内容
+            fontSize: fontSize // 字体大小
+          };
+          
+          // 保存批注
+          pdfDocument.annotationStorage.setValue(annotation.id, annotation);
+          console.log('批注已保存:', annotation);
+          
+          // 触发批注存储变化事件
+          if (window.PDFViewerApplication.eventBus) {
+            window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+            console.log('annotationstoragechanged事件已触发');
+          }
+          
+          // 重新渲染页面
+          const pdfViewer = window.PDFViewerApplication.pdfViewer;
+          if (pdfViewer) {
+            const pageView = pdfViewer.getPageView(pageNumber - 1);
+            if (pageView) {
+              try {
+                // 尝试调用批注层渲染方法
+                if (typeof pageView.renderAnnotationLayer === 'function') {
+                  console.log('调用renderAnnotationLayer方法');
+                  pageView.renderAnnotationLayer();
+                } else if (typeof pageView._renderAnnotationLayer === 'function') {
+                  console.log('调用_renderAnnotationLayer方法');
+                  pageView._renderAnnotationLayer();
+                } else if (typeof pageView.draw === 'function') {
+                  console.log('调用draw方法');
+                  pageView.draw();
+                }
+              } catch (e) {
+                // 忽略"Must be in new state before drawing"错误
+                if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                  console.error('重新渲染页面时出错:', e);
+                }
+              }
+            }
+          }
+          
+          return annotation.id;
+        } else {
+          console.error('PDFDocument或annotationStorage不可用');
+          return null;
+        }
+      } else {
+        console.error('PDFViewerApplication不可用');
+        return null;
+      }
+    };
+
+    // 删除自定义批注
+    window.removeCustomAnnotation = function (annotationId) {
+      console.log('删除自定义批注:', annotationId);
+      
+      // 检查PDFViewerApplication是否可用
+      if (window.PDFViewerApplication) {
+        const pdfDocument = window.PDFViewerApplication.pdfDocument;
+        if (pdfDocument && pdfDocument.annotationStorage) {
+          // 删除批注
+          pdfDocument.annotationStorage.remove(annotationId);
+          console.log('批注已删除:', annotationId);
+          
+          // 触发批注存储变化事件
+          if (window.PDFViewerApplication.eventBus) {
+            window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+            console.log('annotationstoragechanged事件已触发');
+          }
+          
+          // 重新渲染所有页面
+          const pdfViewer = window.PDFViewerApplication.pdfViewer;
+          if (pdfViewer) {
+            for (let i = 0; i < window.PDFViewerApplication.pdfDocument.numPages; i++) {
+              const pageView = pdfViewer.getPageView(i);
+              if (pageView) {
+                try {
+                  // 尝试调用批注层渲染方法
+                  if (typeof pageView.renderAnnotationLayer === 'function') {
+                    pageView.renderAnnotationLayer();
+                  } else if (typeof pageView._renderAnnotationLayer === 'function') {
+                    pageView._renderAnnotationLayer();
+                  } else if (typeof pageView.draw === 'function') {
+                    pageView.draw();
+                  }
+                } catch (e) {
+                  // 忽略"Must be in new state before drawing"错误
+                  if (!e.message || !e.message.includes('Must be in new state before drawing')) {
+                    console.error('重新渲染页面时出错:', e);
+                  }
+                }
+              }
+            }
+          }
+          
+          return true;
+        } else {
+          console.error('PDFDocument或annotationStorage不可用');
+          return false;
+        }
+      } else {
+        console.error('PDFViewerApplication不可用');
+        return false;
+      }
+    };
+
+    // 获取所有自定义批注
+    window.getAllCustomAnnotations = function () {
+      console.log('获取所有自定义批注');
+      
+      // 检查PDFViewerApplication是否可用
+      if (window.PDFViewerApplication) {
+        const pdfDocument = window.PDFViewerApplication.pdfDocument;
+        if (pdfDocument && pdfDocument.annotationStorage) {
+          // 获取所有批注
+          const annotations = pdfDocument.annotationStorage.getAll();
+          console.log('所有批注:', annotations);
+          
+          // 过滤出自定义批注
+          const customAnnotations = {};
+          if (typeof annotations === 'object' && annotations !== null) {
+            Object.keys(annotations).forEach(key => {
+              const annotation = annotations[key];
+              if (annotation.name === 'customEditor') {
+                customAnnotations[key] = annotation;
+              }
+            });
+          }
+          
+          console.log('自定义批注:', customAnnotations);
+          return customAnnotations;
+        } else {
+          console.error('PDFDocument或annotationStorage不可用');
+          return {};
+        }
+      } else {
+        console.error('PDFViewerApplication不可用');
+        return {};
+      }
+    };
+
+    // 检查PDF.js是否已经加载
+    if (window.PDFViewerApplication) {
+      console.log('PDF.js已加载，立即初始化事件监听器');
+      initPDFjsEventListeners();
+      initCustomAnnotation();
+      // 触发pdfjs-loaded事件
+      const event = new Event('pdfjs-loaded');
+      document.dispatchEvent(event);
+    } else {
+      // 等待PDF.js加载完成
+      console.log('开始等待webviewerloaded事件');
+      document.addEventListener('webviewerloaded', function () {
+        console.log('webviewerloaded事件触发，PDF.js加载完成');
+        initPDFjsEventListeners();
+        initCustomAnnotation();
+        // 触发pdfjs-loaded事件
+        const event = new Event('pdfjs-loaded');
+        document.dispatchEvent(event);
+      });
+    }
+
+    // 添加样式美化
+    function addAnnotationStyles() {
+      if (document.head) {
+        const style = document.createElement('style');
+        style.textContent = `
+          .annotation-marker {
+            transition: opacity 0.2s ease;
+          }
+          .annotation-marker:hover {
+            opacity: 1;
+            box-shadow: 0 0 8px rgba(255, 107, 107, 0.8);
+          }
+        `;
+        document.head.appendChild(style);
+      } else {
+        console.log('document.head 尚未就绪，等待 DOM 加载完成');
+        document.addEventListener('DOMContentLoaded', addAnnotationStyles);
+      }
+    }
+
+    // 引入自定义脚本
+    function loadCustomAnnotationScript() {
+      if (document.body) {
+        const script = document.createElement('script');
+        script.src = 'custom-annotations.js';
+        document.body.appendChild(script);
+      } else {
+        console.log('document.body 尚未就绪，等待 DOM 加载完成');
+        document.addEventListener('DOMContentLoaded', loadCustomAnnotationScript);
+      }
+    }
+
+    // 执行添加样式和加载脚本的操作
+    addAnnotationStyles();
+    loadCustomAnnotationScript();
+
+    // 直接检查PDFViewerApplication状态
+    console.log('直接检查 - PDFViewerApplication:', window.PDFViewerApplication);
+
+
+
+    function webViewerSaveAnnotations() {
+      if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument) {
+        annotations = window.PDFViewerApplication.pdfDocument.annotationStorage ? window.PDFViewerApplication.pdfDocument.annotationStorage.getAll() : {};
+        const annotationsArray = [];
+
+        // 获取PDF信息
+        let pdfId = window.PDFViewerApplication.pdfDocument.fingerprints ? window.PDFViewerApplication.pdfDocument.fingerprints[0] : null;
+        // 尝试从URL中提取PDF ID
+        const urlParams = new URLSearchParams(window.location.search);
+        const fileUrl = urlParams.get('file');
+        if (fileUrl) {
+          // 从URL中提取PDF ID (格式: /paperless/file/{pdfId}.pdf)
+          const match = fileUrl.match(/\/paperless\/file\/(.*?)\.pdf/i);
+          if (match && match[1]) {
+            pdfId = match[1];
+          }
+        }
+        const fileName = window.PDFViewerApplication._docFilename || '';
+
+        // console.log('原始批注数据:', JSON.stringify(annotations, null, 2));
+        console.log('PDF ID:', pdfId);
+        console.log('PDF 文件名:', fileName);
+
+        // 1. 从PDFViewerApplication的annotationStorage中获取新增的批注
+        if (typeof annotations === 'object' && annotations !== null) {
+          // 遍历对象的所有属性
+          Object.values(annotations).forEach(annotation => {
+            // console.log('单个批注数据:', JSON.stringify(annotation, null, 2));
+            // 使用pageIndex + 1作为页码（因为pageIndex从0开始）
+            const pageNumber = (annotation.pageIndex || 0) + 1;
+
+            // 检查批注名称
+            // console.log('批注名称:', annotation.name);
+
+            if (annotation.name === 'inkEditor') {
+              // 检查allRawPaths是否存在
+              if (annotation.allRawPaths) {
+                // 保存每个路径段作为单独的批注，避免自动连接
+                annotation.allRawPaths.forEach(segment => {
+                  const path = segment.map(point => {
+                    return { x: point[0], y: point[1] };
+                  });
+
+                  const annotationData = {
+                    type: 'draw',
+                    path: path,
+                    color: annotation.color || '#FF0000',
+                    lineWidth: annotation.thickness || 3,
+                    content: annotation.content || '',
+                    page: pageNumber
+                  };
+
+                  annotationsArray.push(annotationData);
+                });
+              } else if (annotation.paths) {
+                // 尝试使用paths属性，保存每个路径段作为单独的批注
+                annotation.paths.forEach(segment => {
+                  const path = segment.map(point => {
+                    return { x: point[0], y: point[1] };
+                  });
+
+                  const annotationData = {
+                    type: 'draw',
+                    path: path,
+                    color: annotation.color || '#FF0000',
+                    lineWidth: annotation.thickness || 3,
+                    content: annotation.content || '',
+                    page: pageNumber
+                  };
+
+                  annotationsArray.push(annotationData);
+                });
+              } else {
+                console.log('批注没有路径数据:', annotation);
+              }
+            }
+          });
+        }
+
+        // 2. 从PDFAnnotationManager中获取之前加载的批注
+        if (window.annotationManager && window.annotationManager.annotations) {
+          console.log('从PDFAnnotationManager中获取批注');
+          const storedAnnotations = window.annotationManager.annotations;
+          storedAnnotations.forEach((annotations, pageNumber) => {
+            annotations.forEach(annotation => {
+              if (annotation.type === 'ink' && (annotation.paths || annotation.allRawPaths)) {
+                const paths = annotation.paths || annotation.allRawPaths;
+                paths.forEach(segment => {
+                  if (segment && segment.length > 0) {
+                    const path = segment.map(point => {
+                      return { x: point[0], y: point[1] };
+                    });
+
+                    const annotationData = {
+                      type: 'draw',
+                      path: path,
+                      color: annotation.color || '#FF0000',
+                      lineWidth: annotation.thickness || 3,
+                      content: annotation.content || '',
+                      page: pageNumber
+                    };
+
+                    annotationsArray.push(annotationData);
+                  }
+                });
+              }
+            });
+          });
+        }
+
+        // 构建包含PDF信息的完整数据
+        const result = {
+          content: JSON.stringify(annotationsArray),
+          type: 1,
+          fileName: fileName
+        };
+
+        console.log('批注数据:', JSON.stringify(result, null, 2));
+        console.log('全局绘图数据:', JSON.stringify(globalDrawData, null, 2));
+        // 使用 request2 发送POST请求
+        const deviceId = window.deviceId || localStorage.getItem('deviceId') || sessionStorage.getItem('deviceId');
+        console.log('添加固定认证token和deviceId:', deviceId);
+        // 尝试从存储中获取token作为备选
+        const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+        if (token) {
+          console.log('发现存储的token:', token);
+        }
+
+        // 使用 request2 发送请求
+        // console.log('准备发送请求:', {
+        //   url: '/annotation/insert',
+        //   method: 'POST',
+        //   data: result,
+        //   header: {
+        //     'Device-Id': deviceId
+        //   }
+        // });
+
+        window.request2({
+          url: '/annotation/insert',
+          method: 'POST',
+          data: result,
+          header: {
+            'Device-Id': deviceId
+          },
+          complete: function (res) {
+            console.log('请求响应:', res);
+          }
+        }).then(data => {
+          console.log('请求成功:', JSON.stringify(data, null, 2));
+          if (data.meta.code == 1) {
+            window.alert(data.meta.message);
+            // 重新加载批注
+            loadAnnotations();
+          } else {
+            window.alert('批注保存失败: ' + data.meta.message);
+          }
+        }).catch(err => {
+          console.log('请求失败:', err);
+          console.log('错误详情:', JSON.stringify(err, null, 2));
+        });
+
+        if (window.parent) {
+          window.parent.postMessage({ type: 'annotationsSaved', data: result }, '*');
+        }
+      }
+    }
+    // 批注选择模式状态
+    let isAnnotationSelectionMode = false;
+
+    // function webViewerClearAnnotations() {
+    //   if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument) {
+    //     try {
+    //       // 清除所有批注
+    //       clearAnnotations();
+    //       window.alert('所有批注已成功清除');
+    //       console.log('已清除所有批注');
+    //     } catch (error) {
+    //       console.error('清除批注时出错:', error);
+    //       window.alert('清除批注失败：' + error.message);
+    //     }
+    //   } else {
+    //     console.error('PDFDocument未初始化');
+    //     window.alert('清除批注失败：PDF文档未初始化');
+    //   }
+    // }
+
+    function handleAnnotationClick(event) {
+      if (!isAnnotationSelectionMode) return;
+
+      // 检查点击的元素是否是批注
+      let target = event.target;
+      let annotationElement = null;
+
+      // 向上遍历DOM树，查找批注元素
+      while (target && target !== document) {
+        if (target.classList && target.classList.contains('annotationLayer')) {
+          break;
+        }
+        if (target.parentElement && target.parentElement.classList && target.parentElement.classList.contains('annotationLayer')) {
+          annotationElement = target;
+          break;
+        }
+        target = target.parentElement;
+      }
+
+      if (annotationElement) {
+        event.stopPropagation();
+
+        // 获取批注信息
+        const annotationId = annotationElement.getAttribute('data-annotation-id') || annotationElement.id;
+        console.log('点击了批注:', annotationId);
+
+        // 删除批注
+        deleteAnnotation(annotationElement, annotationId);
+      }
+    }
+
+    function deleteAnnotation(annotationElement, annotationId) {
+      if (window.PDFViewerApplication && window.PDFViewerApplication.pdfDocument) {
+        try {
+          // 从DOM中移除批注元素
+          if (annotationElement && annotationElement.parentNode) {
+            annotationElement.parentNode.removeChild(annotationElement);
+            console.log('已从DOM中移除批注');
+          }
+
+          // 从annotationStorage中删除批注
+          if (window.PDFViewerApplication.pdfDocument.annotationStorage) {
+            const annotations = window.PDFViewerApplication.pdfDocument.annotationStorage.getAll();
+            if (typeof annotations === 'object' && annotations !== null) {
+              // 查找并删除对应的批注
+              const annotationKey = Object.keys(annotations).find(key => {
+                const annotation = annotations[key];
+                return annotation.id === annotationId || key === annotationId;
+              });
+
+              if (annotationKey) {
+                delete annotations[annotationKey];
+                console.log('已从annotationStorage中删除批注:', annotationKey);
+              }
+            }
+          }
+
+          // 强制重新渲染页面
+          const pageViews = window.PDFViewerApplication.pdfViewer.getPageViews();
+          pageViews.forEach(pageView => {
+            if (pageView) {
+              try {
+                pageView.draw();
+              } catch (e) {
+                console.error('重新渲染页面时出错:', e);
+              }
+            }
+          });
+
+          // 触发批注存储变化事件
+          window.PDFViewerApplication.eventBus.dispatch('annotationstoragechanged');
+
+          // 由于annotationstoragechanged事件会自动更新globalDrawData，这里不需要手动更新
+          console.log('删除批注后，全局绘图数据已自动更新');
+
+          window.alert('批注已成功删除');
+        } catch (error) {
+          console.error('删除批注时出错:', error);
+          window.alert('删除批注失败：' + error.message);
+        }
+      }
+    }
+
+    function handleEscapeKey(event) {
+      if (event.key === 'Escape' && isAnnotationSelectionMode) {
+        exitAnnotationSelectionMode();
+      }
+    }
+
+    function exitAnnotationSelectionMode() {
+      isAnnotationSelectionMode = false;
+      document.removeEventListener('click', handleAnnotationClick);
+      document.removeEventListener('keydown', handleEscapeKey);
+      console.log('已退出批注选择模式');
+      window.alert('已退出批注选择模式');
+    }
+  </script>
+  <script src="viewer.js"></script>
+</head>
+
+<body tabindex="1">
+  <div id="outerContainer">
+
+    <div id="sidebarContainer">
+      <div id="toolbarSidebar">
+        <div id="toolbarSidebarLeft">
+          <div id="sidebarViewButtons" class="splitToolbarButton toggled" role="radiogroup">
+            <button id="viewThumbnail" class="toolbarButton toggled" title="Show Thumbnails" tabindex="2"
+              data-l10n-id="thumbs" role="radio" aria-checked="true" aria-controls="thumbnailView">
+              <span data-l10n-id="thumbs_label">Thumbnails</span>
+            </button>
+            <button id="viewOutline" class="toolbarButton"
+              title="Show Document Outline (double-click to expand/collapse all items)" tabindex="3"
+              data-l10n-id="document_outline" role="radio" aria-checked="false" aria-controls="outlineView">
+              <span data-l10n-id="document_outline_label">Document Outline</span>
+            </button>
+            <button id="viewAttachments" class="toolbarButton" title="Show Attachments" tabindex="4"
+              data-l10n-id="attachments" role="radio" aria-checked="false" aria-controls="attachmentsView">
+              <span data-l10n-id="attachments_label">Attachments</span>
+            </button>
+            <button id="viewLayers" class="toolbarButton"
+              title="Show Layers (double-click to reset all layers to the default state)" tabindex="5"
+              data-l10n-id="layers" role="radio" aria-checked="false" aria-controls="layersView">
+              <span data-l10n-id="layers_label">Layers</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="toolbarSidebarRight">
+          <div id="outlineOptionsContainer" class="hidden">
+            <div class="verticalToolbarSeparator"></div>
+
+            <button id="currentOutlineItem" class="toolbarButton" disabled="disabled" title="Find Current Outline Item"
+              tabindex="6" data-l10n-id="current_outline_item">
+              <span data-l10n-id="current_outline_item_label">Current Outline Item</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="sidebarContent">
+        <div id="thumbnailView">
+        </div>
+        <div id="outlineView" class="hidden">
+        </div>
+        <div id="attachmentsView" class="hidden">
+        </div>
+        <div id="layersView" class="hidden">
+        </div>
+      </div>
+      <div id="sidebarResizer"></div>
+    </div> <!-- sidebarContainer -->
+
+    <div id="mainContainer">
+      <div class="findbar hidden doorHanger" id="findbar">
+        <div id="findbarInputContainer">
+          <input id="findInput" class="toolbarField" title="Find" placeholder="Find in document…" tabindex="91"
+            data-l10n-id="find_input" aria-invalid="false">
+          <div class="splitToolbarButton">
+            <button id="findPrevious" class="toolbarButton" title="Find the previous occurrence of the phrase"
+              tabindex="92" data-l10n-id="find_previous">
+              <span data-l10n-id="find_previous_label">Previous</span>
+            </button>
+            <div class="splitToolbarButtonSeparator"></div>
+            <button id="findNext" class="toolbarButton" title="Find the next occurrence of the phrase" tabindex="93"
+              data-l10n-id="find_next">
+              <span data-l10n-id="find_next_label">Next</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="findbarOptionsOneContainer">
+          <input type="checkbox" id="findHighlightAll" class="toolbarField" tabindex="94">
+          <label for="findHighlightAll" class="toolbarLabel" data-l10n-id="find_highlight">Highlight All</label>
+          <input type="checkbox" id="findMatchCase" class="toolbarField" tabindex="95">
+          <label for="findMatchCase" class="toolbarLabel" data-l10n-id="find_match_case_label">Match Case</label>
+        </div>
+        <div id="findbarOptionsTwoContainer">
+          <input type="checkbox" id="findMatchDiacritics" class="toolbarField" tabindex="96">
+          <label for="findMatchDiacritics" class="toolbarLabel" data-l10n-id="find_match_diacritics_label">Match
+            Diacritics</label>
+          <input type="checkbox" id="findEntireWord" class="toolbarField" tabindex="97">
+          <label for="findEntireWord" class="toolbarLabel" data-l10n-id="find_entire_word_label">Whole Words</label>
+        </div>
+
+        <div id="findbarMessageContainer" aria-live="polite">
+          <span id="findResultsCount" class="toolbarLabel"></span>
+          <span id="findMsg" class="toolbarLabel"></span>
+        </div>
+      </div> <!-- findbar -->
+
+      <div class="editorParamsToolbar hidden doorHangerRight" id="editorFreeTextParamsToolbar">
+        <div class="editorParamsToolbarContainer">
+          <div class="editorParamsSetter">
+            <label for="editorFreeTextColor" class="editorParamsLabel"
+              data-l10n-id="editor_free_text_color">Color</label>
+            <input type="color" id="editorFreeTextColor" class="editorParamsColor" tabindex="100">
+          </div>
+          <div class="editorParamsSetter">
+            <label for="editorFreeTextFontSize" class="editorParamsLabel"
+              data-l10n-id="editor_free_text_size">Size</label>
+            <input type="range" id="editorFreeTextFontSize" class="editorParamsSlider" value="10" min="5" max="100"
+              step="1" tabindex="101">
+          </div>
+        </div>
+      </div>
+
+      <div class="editorParamsToolbar hidden doorHangerRight" id="editorInkParamsToolbar">
+        <div class="editorParamsToolbarContainer">
+          <div class="editorParamsSetter">
+            <label for="editorInkColor" class="editorParamsLabel" data-l10n-id="editor_ink_color">Color</label>
+            <input type="color" id="editorInkColor" class="editorParamsColor" tabindex="102">
+          </div>
+          <div class="editorParamsSetter">
+            <label for="editorInkThickness" class="editorParamsLabel"
+              data-l10n-id="editor_ink_thickness">Thickness</label>
+            <input type="range" id="editorInkThickness" class="editorParamsSlider" value="1" min="1" max="20" step="1"
+              tabindex="103">
+          </div>
+          <div class="editorParamsSetter">
+            <label for="editorInkOpacity" class="editorParamsLabel" data-l10n-id="editor_ink_opacity">Opacity</label>
+            <input type="range" id="editorInkOpacity" class="editorParamsSlider" value="100" min="1" max="100" step="1"
+              tabindex="104">
+          </div>
+        </div>
+      </div>
+
+      <div class="editorParamsToolbar hidden doorHangerRight" id="editorStampParamsToolbar">
+        <div class="editorParamsToolbarContainer">
+          <button id="editorStampAddImage" class="secondaryToolbarButton" title="Add image" tabindex="105"
+            data-l10n-id="editor_stamp_add_image">
+            <span data-l10n-id="editor_stamp_add_image_label">Add image</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="secondaryToolbar" class="secondaryToolbar hidden doorHangerRight">
+        <div id="secondaryToolbarButtonContainer">
+          <button id="secondaryOpenFile" class="secondaryToolbarButton visibleLargeView" title="Open File" tabindex="51"
+            data-l10n-id="open_file">
+            <span data-l10n-id="open_file_label">Open</span>
+          </button>
+
+          <button id="secondaryPrint" class="secondaryToolbarButton visibleMediumView" title="Print" tabindex="52"
+            data-l10n-id="print">
+            <span data-l10n-id="print_label">Print</span>
+          </button>
+
+          <button id="secondaryDownload" class="secondaryToolbarButton visibleMediumView" title="Save" tabindex="53"
+            data-l10n-id="save">
+            <span data-l10n-id="save_label">Save</span>
+          </button>
+
+          <div class="horizontalToolbarSeparator visibleLargeView"></div>
+
+          <button id="presentationMode" class="secondaryToolbarButton" title="Switch to Presentation Mode" tabindex="54"
+            data-l10n-id="presentation_mode">
+            <span data-l10n-id="presentation_mode_label">Presentation Mode</span>
+          </button>
+
+          <a href="#" id="viewBookmark" class="secondaryToolbarButton" title="Current Page (View URL from Current Page)"
+            tabindex="55" data-l10n-id="bookmark1">
+            <span data-l10n-id="bookmark1_label">Current Page</span>
+          </a>
+
+          <div id="viewBookmarkSeparator" class="horizontalToolbarSeparator"></div>
+
+          <button id="firstPage" class="secondaryToolbarButton" title="Go to First Page" tabindex="56"
+            data-l10n-id="first_page">
+            <span data-l10n-id="first_page_label">Go to First Page</span>
+          </button>
+          <button id="lastPage" class="secondaryToolbarButton" title="Go to Last Page" tabindex="57"
+            data-l10n-id="last_page">
+            <span data-l10n-id="last_page_label">Go to Last Page</span>
+          </button>
+
+          <div class="horizontalToolbarSeparator"></div>
+
+          <button id="pageRotateCw" class="secondaryToolbarButton" title="Rotate Clockwise" tabindex="58"
+            data-l10n-id="page_rotate_cw">
+            <span data-l10n-id="page_rotate_cw_label">Rotate Clockwise</span>
+          </button>
+          <button id="pageRotateCcw" class="secondaryToolbarButton" title="Rotate Counterclockwise" tabindex="59"
+            data-l10n-id="page_rotate_ccw">
+            <span data-l10n-id="page_rotate_ccw_label">Rotate Counterclockwise</span>
+          </button>
+
+          <div class="horizontalToolbarSeparator"></div>
+
+          <div id="cursorToolButtons" role="radiogroup">
+            <button id="cursorSelectTool" class="secondaryToolbarButton toggled" title="Enable Text Selection Tool"
+              tabindex="60" data-l10n-id="cursor_text_select_tool" role="radio" aria-checked="true">
+              <span data-l10n-id="cursor_text_select_tool_label">Text Selection Tool</span>
+            </button>
+            <button id="cursorHandTool" class="secondaryToolbarButton" title="Enable Hand Tool" tabindex="61"
+              data-l10n-id="cursor_hand_tool" role="radio" aria-checked="false">
+              <span data-l10n-id="cursor_hand_tool_label">Hand Tool</span>
+            </button>
+          </div>
+
+          <div class="horizontalToolbarSeparator"></div>
+
+          <div id="scrollModeButtons" role="radiogroup">
+            <button id="scrollPage" class="secondaryToolbarButton" title="Use Page Scrolling" tabindex="62"
+              data-l10n-id="scroll_page" role="radio" aria-checked="false">
+              <span data-l10n-id="scroll_page_label">Page Scrolling</span>
+            </button>
+            <button id="scrollVertical" class="secondaryToolbarButton toggled" title="Use Vertical Scrolling"
+              tabindex="63" data-l10n-id="scroll_vertical" role="radio" aria-checked="true">
+              <span data-l10n-id="scroll_vertical_label">Vertical Scrolling</span>
+            </button>
+            <button id="scrollHorizontal" class="secondaryToolbarButton" title="Use Horizontal Scrolling" tabindex="64"
+              data-l10n-id="scroll_horizontal" role="radio" aria-checked="false">
+              <span data-l10n-id="scroll_horizontal_label">Horizontal Scrolling</span>
+            </button>
+            <button id="scrollWrapped" class="secondaryToolbarButton" title="Use Wrapped Scrolling" tabindex="65"
+              data-l10n-id="scroll_wrapped" role="radio" aria-checked="false">
+              <span data-l10n-id="scroll_wrapped_label">Wrapped Scrolling</span>
+            </button>
+          </div>
+
+          <div class="horizontalToolbarSeparator"></div>
+
+          <div id="spreadModeButtons" role="radiogroup">
+            <button id="spreadNone" class="secondaryToolbarButton toggled" title="Do not join page spreads"
+              tabindex="66" data-l10n-id="spread_none" role="radio" aria-checked="true">
+              <span data-l10n-id="spread_none_label">No Spreads</span>
+            </button>
+            <button id="spreadOdd" class="secondaryToolbarButton"
+              title="Join page spreads starting with odd-numbered pages" tabindex="67" data-l10n-id="spread_odd"
+              role="radio" aria-checked="false">
+              <span data-l10n-id="spread_odd_label">Odd Spreads</span>
+            </button>
+            <button id="spreadEven" class="secondaryToolbarButton"
+              title="Join page spreads starting with even-numbered pages" tabindex="68" data-l10n-id="spread_even"
+              role="radio" aria-checked="false">
+              <span data-l10n-id="spread_even_label">Even Spreads</span>
+            </button>
+          </div>
+
+          <div class="horizontalToolbarSeparator"></div>
+
+          <button id="documentProperties" class="secondaryToolbarButton" title="Document Properties…" tabindex="69"
+            data-l10n-id="document_properties" aria-controls="documentPropertiesDialog">
+            <span data-l10n-id="document_properties_label">Document Properties…</span>
+          </button>
+        </div>
+      </div> <!-- secondaryToolbar -->
+
+      <div class="toolbar">
+        <div id="toolbarContainer">
+          <div id="toolbarViewer">
+            <div id="toolbarViewerLeft">
+              <button id="sidebarToggle" class="toolbarButton" title="Toggle Sidebar" tabindex="11"
+                data-l10n-id="toggle_sidebar" aria-expanded="false" aria-controls="sidebarContainer">
+                <span data-l10n-id="toggle_sidebar_label">Toggle Sidebar</span>
+              </button>
+              <div class="toolbarButtonSpacer"></div>
+              <button id="viewFind" class="toolbarButton" title="Find in Document" tabindex="12" data-l10n-id="findbar"
+                aria-expanded="false" aria-controls="findbar">
+                <span data-l10n-id="findbar_label">Find</span>
+              </button>
+              <div class="splitToolbarButton hiddenSmallView">
+                <button class="toolbarButton" title="Previous Page" id="previous" tabindex="13" data-l10n-id="previous">
+                  <span data-l10n-id="previous_label">Previous</span>
+                </button>
+                <div class="splitToolbarButtonSeparator"></div>
+                <button class="toolbarButton" title="Next Page" id="next" tabindex="14" data-l10n-id="next">
+                  <span data-l10n-id="next_label">Next</span>
+                </button>
+              </div>
+              <input type="number" id="pageNumber" class="toolbarField" title="Page" value="1" min="1" tabindex="15"
+                data-l10n-id="page" autocomplete="off">
+              <span id="numPages" class="toolbarLabel"></span>
+            </div>
+            <div id="toolbarViewerRight">
+              <!-- 打开文件按钮 -->
+              <button id="openFile" class="toolbarButton hiddenLargeView" title="Open File" tabindex="31"
+                data-l10n-id="open_file">
+                <span data-l10n-id="open_file_label">Open</span>
+              </button>
+
+              <!-- 打印按钮 -->
+              <button id="print" class="toolbarButton hiddenMediumView" title="Print" tabindex="32"
+                data-l10n-id="print">
+                <span data-l10n-id="print_label">Print</span>
+              </button>
+
+              <!-- 下载按钮 -->
+              <button id="download" class="toolbarButton hiddenMediumView" title="Save" tabindex="33"
+                data-l10n-id="save">
+                <span data-l10n-id="save_label">Save</span>
+              </button>
+
+              <div class="verticalToolbarSeparator hiddenMediumView"></div>
+
+              <div id="editorModeButtons" class="splitToolbarButton toggled" role="radiogroup">
+                <button id="editorFreeText" class="toolbarButton" disabled="disabled" title="Text" role="radio"
+                  aria-checked="false" aria-controls="editorFreeTextParamsToolbar" tabindex="34"
+                  data-l10n-id="editor_free_text2">
+                  <span data-l10n-id="editor_free_text2_label">Text</span>
+                </button>
+                <!-- 批注按钮 -->
+                <button id="editorInk" class="toolbarButton" disabled="disabled" title="Draw" role="radio"
+                  aria-checked="false" aria-controls="editorInkParamsToolbar" tabindex="35" data-l10n-id="editor_ink2">
+                  <span data-l10n-id="editor_ink2_label">Draw</span>
+                </button>
+                <!-- 清除批注按钮 -->
+                <!-- <button id="clear" class="toolbarButton hiddenMediumView" title="Clear" tabindex="36"
+                  data-l10n-id="clear" onclick="webViewerClearAnnotations()">
+                  <span data-l10n-id="save_label">Clear</span>
+                </button> -->
+                <!-- 保存批注 -->
+                <button id="save" class="toolbarButton hiddenMediumView" title="Save" tabindex="33" data-l10n-id="save"
+                  onclick="webViewerSaveAnnotations()">
+                  <span data-l10n-id="save_label">Save</span>
+                </button>
+                <button id="editorStamp" class="toolbarButton hidden" disabled="disabled" title="Add or edit images"
+                  role="radio" aria-checked="false" aria-controls="editorStampParamsToolbar" tabindex="36"
+                  data-l10n-id="editor_stamp1">
+                  <span data-l10n-id="editor_stamp1_label">Add or edit images</span>
+                </button>
+
+              </div>
+
+              <div id="editorModeSeparator" class="verticalToolbarSeparator"></div>
+
+              <button id="secondaryToolbarToggle" class="toolbarButton" title="Tools" tabindex="48" data-l10n-id="tools"
+                aria-expanded="false" aria-controls="secondaryToolbar">
+                <span data-l10n-id="tools_label">Tools</span>
+              </button>
+            </div>
+            <div id="toolbarViewerMiddle">
+              <div class="splitToolbarButton">
+                <button id="zoomOut" class="toolbarButton" title="Zoom Out" tabindex="21" data-l10n-id="zoom_out">
+                  <span data-l10n-id="zoom_out_label">Zoom Out</span>
+                </button>
+                <div class="splitToolbarButtonSeparator"></div>
+                <button id="zoomIn" class="toolbarButton" title="Zoom In" tabindex="22" data-l10n-id="zoom_in">
+                  <span data-l10n-id="zoom_in_label">Zoom In</span>
+                </button>
+              </div>
+              <span id="scaleSelectContainer" class="dropdownToolbarButton">
+                <select id="scaleSelect" title="Zoom" tabindex="23" data-l10n-id="zoom">
+                  <option id="pageAutoOption" title="" value="auto" selected="selected" data-l10n-id="page_scale_auto">
+                    Automatic Zoom</option>
+                  <option id="pageActualOption" title="" value="page-actual" data-l10n-id="page_scale_actual">Actual
+                    Size</option>
+                  <option id="pageFitOption" title="" value="page-fit" data-l10n-id="page_scale_fit">Page Fit</option>
+                  <option id="pageWidthOption" title="" value="page-width" data-l10n-id="page_scale_width">Page Width
+                  </option>
+                  <option id="customScaleOption" title="" value="custom" disabled="disabled" hidden="true"></option>
+                  <option title="" value="0.5" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 50 }'>50%
+                  </option>
+                  <option title="" value="0.75" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 75 }'>75%
+                  </option>
+                  <option title="" value="1" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 100 }'>100%
+                  </option>
+                  <option title="" value="1.25" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 125 }'>125%
+                  </option>
+                  <option title="" value="1.5" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 150 }'>150%
+                  </option>
+                  <option title="" value="2" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 200 }'>200%
+                  </option>
+                  <option title="" value="3" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 300 }'>300%
+                  </option>
+                  <option title="" value="4" data-l10n-id="page_scale_percent" data-l10n-args='{ "scale": 400 }'>400%
+                  </option>
+                </select>
+              </span>
+            </div>
+          </div>
+          <div id="loadingBar">
+            <div class="progress">
+              <div class="glimmer">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="viewerContainer" tabindex="0">
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+    </div> <!-- mainContainer -->
+
+    <div id="dialogContainer">
+      <dialog id="passwordDialog">
+        <div class="row">
+          <label for="password" id="passwordText" data-l10n-id="password_label">Enter the password to open this PDF
+            file:</label>
+        </div>
+        <div class="row">
+          <input type="password" id="password" class="toolbarField">
+        </div>
+        <div class="buttonRow">
+          <button id="passwordCancel" class="dialogButton"><span data-l10n-id="password_cancel">Cancel</span></button>
+          <button id="passwordSubmit" class="dialogButton"><span data-l10n-id="password_ok">OK</span></button>
+        </div>
+      </dialog>
+      <dialog id="documentPropertiesDialog">
+        <div class="row">
+          <span id="fileNameLabel" data-l10n-id="document_properties_file_name">File name:</span>
+          <p id="fileNameField" aria-labelledby="fileNameLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="fileSizeLabel" data-l10n-id="document_properties_file_size">File size:</span>
+          <p id="fileSizeField" aria-labelledby="fileSizeLabel">-</p>
+        </div>
+        <div class="separator"></div>
+        <div class="row">
+          <span id="titleLabel" data-l10n-id="document_properties_title">Title:</span>
+          <p id="titleField" aria-labelledby="titleLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="authorLabel" data-l10n-id="document_properties_author">Author:</span>
+          <p id="authorField" aria-labelledby="authorLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="subjectLabel" data-l10n-id="document_properties_subject">Subject:</span>
+          <p id="subjectField" aria-labelledby="subjectLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="keywordsLabel" data-l10n-id="document_properties_keywords">Keywords:</span>
+          <p id="keywordsField" aria-labelledby="keywordsLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="creationDateLabel" data-l10n-id="document_properties_creation_date">Creation Date:</span>
+          <p id="creationDateField" aria-labelledby="creationDateLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="modificationDateLabel" data-l10n-id="document_properties_modification_date">Modification
+            Date:</span>
+          <p id="modificationDateField" aria-labelledby="modificationDateLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="creatorLabel" data-l10n-id="document_properties_creator">Creator:</span>
+          <p id="creatorField" aria-labelledby="creatorLabel">-</p>
+        </div>
+        <div class="separator"></div>
+        <div class="row">
+          <span id="producerLabel" data-l10n-id="document_properties_producer">PDF Producer:</span>
+          <p id="producerField" aria-labelledby="producerLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="versionLabel" data-l10n-id="document_properties_version">PDF Version:</span>
+          <p id="versionField" aria-labelledby="versionLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="pageCountLabel" data-l10n-id="document_properties_page_count">Page Count:</span>
+          <p id="pageCountField" aria-labelledby="pageCountLabel">-</p>
+        </div>
+        <div class="row">
+          <span id="pageSizeLabel" data-l10n-id="document_properties_page_size">Page Size:</span>
+          <p id="pageSizeField" aria-labelledby="pageSizeLabel">-</p>
+        </div>
+        <div class="separator"></div>
+        <div class="row">
+          <span id="linearizedLabel" data-l10n-id="document_properties_linearized">Fast Web View:</span>
+          <p id="linearizedField" aria-labelledby="linearizedLabel">-</p>
+        </div>
+        <div class="buttonRow">
+          <button id="documentPropertiesClose" class="dialogButton"><span
+              data-l10n-id="document_properties_close">Close</span></button>
+        </div>
+      </dialog>
+      <dialog id="altTextDialog" aria-labelledby="dialogLabel" aria-describedby="dialogDescription">
+        <div id="altTextContainer">
+          <div id="overallDescription">
+            <span id="dialogLabel" data-l10n-id="editor_alt_text_dialog_label" class="title">Choose an option</span>
+            <span id="dialogDescription" data-l10n-id="editor_alt_text_dialog_description">
+              Alt text (alternative text) helps when people can’t see the image or when it doesn’t load.
+            </span>
+          </div>
+          <div id="addDescription">
+            <div class="radio">
+              <div class="radioButton">
+                <input type="radio" id="descriptionButton" name="altTextOption" tabindex="0"
+                  aria-describedby="descriptionAreaLabel" checked>
+                <label for="descriptionButton" data-l10n-id="editor_alt_text_add_description_label">Add a
+                  description</label>
+              </div>
+              <div class="radioLabel">
+                <span id="descriptionAreaLabel" data-l10n-id="editor_alt_text_add_description_description">
+                  Aim for 1-2 sentences that describe the subject, setting, or actions.
+                </span>
+              </div>
+            </div>
+            <div class="descriptionArea">
+              <textarea id="descriptionTextarea"
+                placeholder="For example, “A young man sits down at a table to eat a meal”"
+                aria-labelledby="descriptionAreaLabel" data-l10n-id="editor_alt_text_textarea" tabindex="0"></textarea>
+            </div>
+          </div>
+          <div id="markAsDecorative">
+            <div class="radio">
+              <div class="radioButton">
+                <input type="radio" id="decorativeButton" name="altTextOption" aria-describedby="decorativeLabel">
+                <label for="decorativeButton" data-l10n-id="editor_alt_text_mark_decorative_label">Mark as
+                  decorative</label>
+              </div>
+              <div class="radioLabel">
+                <span id="decorativeLabel" data-l10n-id="editor_alt_text_mark_decorative_description">
+                  This is used for ornamental images, like borders or watermarks.
+                </span>
+              </div>
+            </div>
+          </div>
+          <div id="buttons">
+            <button id="altTextCancel" tabindex="0"><span
+                data-l10n-id="editor_alt_text_cancel_button">Cancel</span></button>
+            <button id="altTextSave" tabindex="0"><span data-l10n-id="editor_alt_text_save_button">Save</span></button>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="printServiceDialog" style="min-width: 200px;">
+        <div class="row">
+          <span data-l10n-id="print_progress_message">Preparing document for printing…</span>
+        </div>
+        <div class="row">
+          <progress value="0" max="100"></progress>
+          <span data-l10n-id="print_progress_percent" data-l10n-args='{ "progress": 0 }'
+            class="relative-progress">0%</span>
+        </div>
+        <div class="buttonRow">
+          <button id="printCancel" class="dialogButton"><span data-l10n-id="print_progress_close">Cancel</span></button>
+        </div>
+      </dialog>
+    </div> <!-- dialogContainer -->
+
+  </div> <!-- outerContainer -->
+  <div id="printContainer"></div>
+
+  <input type="file" id="fileInput" class="hidden">
+</body>
+
+</html>

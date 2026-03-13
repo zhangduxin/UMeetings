@@ -1,0 +1,24 @@
+{
+  "name": "umettings",
+  "version": "1.0.0",
+  "description": "无纸化会议系统",
+  "scripts": {
+    "dev": "uni-app dev",
+    "build": "uni-app build"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "^2.0.0"
+  },
+  "devDependencies": {
+    "@dcloudio/uni-automator": "^2.0.0",
+    "@dcloudio/uni-cli-shared": "^2.0.0",
+    "@dcloudio/uni-mp-weixin": "^2.0.0",
+    "@dcloudio/uni-mp-alipay": "^2.0.0",
+    "@dcloudio/uni-mp-baidu": "^2.0.0",
+    "@dcloudio/uni-mp-toutiao": "^2.0.0",
+    "@dcloudio/uni-app-plus": "^2.0.0",
+    "@dcloudio/uni-h5": "^2.0.0",
+    "@dcloudio/uni-quickapp-native": "^2.0.0",
+    "@dcloudio/uni-quickapp-webview": "^2.0.0"
+  }
+}
